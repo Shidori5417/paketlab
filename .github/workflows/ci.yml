@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Biçim denetimi
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Birim ve entegrasyon testleri
+        run: cargo test --workspace
+
+  wasm-and-web:
+    name: WASM + Next.js Web (lint, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: paketlab-wasm derle (wasm32)
+        run: cargo build --target wasm32-unknown-unknown --release -p paketlab-wasm
+      - name: wasm-bindgen-cli kur ve JS/WASM bağlamalarını üret
+        run: |
+          WBG_VER=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          echo "wasm-bindgen sürümü: $WBG_VER"
+          curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WBG_VER}/wasm-bindgen-${WBG_VER}-x86_64-unknown-linux-musl.tar.gz" -o /tmp/wbg.tar.gz
+          tar -xzf /tmp/wbg.tar.gz -C /tmp
+          "/tmp/wasm-bindgen-${WBG_VER}-x86_64-unknown-linux-musl/wasm-bindgen" \
+            --target web \
+            --out-dir web/public/wasm \
+            target/wasm32-unknown-unknown/release/paketlab_wasm.wasm
+          ls -lh web/public/wasm
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Web bağımlılıklarını kur
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: TypeScript tip denetimi
+        working-directory: web
+        run: pnpm typecheck
+      - name: ESLint
+        working-directory: web
+        run: pnpm lint
+      - name: Next.js statik dışa aktarım (build)
+        working-directory: web
+        run: pnpm build
