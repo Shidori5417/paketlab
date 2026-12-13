@@ -105,7 +105,7 @@ export function FilterBar({
       {isInvalid && validation?.error && (
         <p className="mt-1.5 font-mono text-xs text-rose-400">
           Filtre hatası: {validation.error}
-          {validation.error_start !== null && validation.error_end !== null
+          {validation.error_start != null && validation.error_end != null
             ? ` (konum ${validation.error_start}..${validation.error_end})`
             : ""}
         </p>

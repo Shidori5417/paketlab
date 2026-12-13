@@ -10,7 +10,7 @@ export interface PacketRow {
   protocol: string;
   len: number;
   info: string;
-  tcp_stream: number | null;
+  tcp_stream?: number | null;
 }
 
 export interface PacketPage {
@@ -47,7 +47,7 @@ export interface PacketDetail {
   cap_len: number;
   protocol: string;
   info: string;
-  tcp_stream: number | null;
+  tcp_stream?: number | null;
   layers: LayerNode[];
   raw_bytes: number[];
 }
@@ -56,23 +56,23 @@ export interface IngestProgress {
   added_packets: number;
   total_packets: number;
   bytes_consumed: number;
-  format: CaptureFormat | null;
+  format?: CaptureFormat | null;
 }
 
 export interface FilterResult {
   valid: boolean;
-  error: string | null;
-  error_start: number | null;
-  error_end: number | null;
+  error?: string | null;
+  error_start?: number | null;
+  error_end?: number | null;
   matched_packets: number;
   total_packets: number;
 }
 
 export interface FilterValidation {
   valid: boolean;
-  error: string | null;
-  error_start: number | null;
-  error_end: number | null;
+  error?: string | null;
+  error_start?: number | null;
+  error_end?: number | null;
 }
 
 export type TcpState = "SynSent" | "Established" | "Closed" | "Reset";
@@ -100,7 +100,7 @@ export interface StreamChunk {
   byte_len: number;
   ascii: string;
   hex: string;
-  marker: { Lost: number } | { Dropped: number } | null;
+  marker?: { Lost: number } | { Dropped: number } | null;
 }
 
 export interface StreamDetail {

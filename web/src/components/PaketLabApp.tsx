@@ -100,11 +100,11 @@ export function PaketLabApp() {
   }, [filterInput]);
 
   const hydrateAfterLoad = useCallback(
-    async (name: string, fmt: CaptureFormat | null, count: number) => {
+    async (name: string, fmt: CaptureFormat | null | undefined, count: number) => {
       const client = clientRef.current;
       if (!client) return;
       setFileName(name);
-      setFormat(fmt);
+      setFormat(fmt ?? null);
       setTotalPackets(count);
       setFilteredPackets(count);
       setFilterInput("");

@@ -204,7 +204,7 @@ export function PacketTable({
                   }}
                   onClick={() => onSelectPacket(row)}
                   onDoubleClick={() => {
-                    if (row.tcp_stream !== null) {
+                    if (row.tcp_stream != null) {
                       onFollowStream(row.tcp_stream);
                     }
                   }}
@@ -238,12 +238,12 @@ export function PacketTable({
                     <span className="truncate text-slate-200" title={row.info}>
                       {row.info}
                     </span>
-                    {row.tcp_stream !== null && selected && (
+                    {row.tcp_stream != null && selected && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (row.tcp_stream !== null) {
+                          if (row.tcp_stream != null) {
                             onFollowStream(row.tcp_stream);
                           }
                         }}

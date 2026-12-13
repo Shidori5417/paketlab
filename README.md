@@ -72,7 +72,7 @@ Windows (PowerShell):
 
 ```powershell
 rustup target add wasm32-unknown-unknown
-.\scripts\build-wasm.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\build-wasm.ps1
 ```
 
 Bu adım `target/wasm32-unknown-unknown/release/paketlab_wasm.wasm` ikilisini derler ve `wasm-bindgen --target web --out-dir web/public/wasm` ile tarayıcının yükleyeceği JS/WASM dosyalarını üretir.

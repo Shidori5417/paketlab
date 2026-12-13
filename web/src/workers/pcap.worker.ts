@@ -16,7 +16,7 @@ interface WasmSession {
 }
 
 interface WasmModule {
-  default: (input?: string | URL) => Promise<unknown>;
+  default: (input?: { module_or_path: string | URL }) => Promise<unknown>;
   PaketLabSession: new () => WasmSession;
 }
 
@@ -32,7 +32,7 @@ async function loadWasm(): Promise<WasmModule> {
       const mod = (await import(
         /* webpackIgnore: true */ jsUrl
       )) as WasmModule;
-      await mod.default(wasmUrl);
+      await mod.default({ module_or_path: wasmUrl });
       return mod;
     })();
   }
