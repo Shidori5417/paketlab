@@ -1,0 +1,20 @@
+[package]
+name = "paketlab-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WebAssembly bindings for PaketLab browser packet analyzer"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+paketlab-core.workspace = true
+serde.workspace = true
+serde-wasm-bindgen.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

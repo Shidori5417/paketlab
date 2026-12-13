@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/paketlab-core",
+    "crates/paketlab-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Shidori5417/paketlab"
+
+[workspace.dependencies]
+paketlab-core = { path = "crates/paketlab-core" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+wasm-bindgen = "0.2"
+serde-wasm-bindgen = "0.6"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
