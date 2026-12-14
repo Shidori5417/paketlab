@@ -46,6 +46,28 @@ fn looks_like_http(data: &[u8]) -> bool {
         })
 }
 
+fn split_start_line(text: &[u8]) -> [Option<(usize, &[u8])>; 3] {
+    let mut i = 0;
+    let mut take_part = |rest: bool| -> Option<(usize, &[u8])> {
+        while i < text.len() && text[i] == b' ' {
+            i += 1;
+        }
+        if i >= text.len() {
+            return None;
+        }
+        let start = i;
+        if rest {
+            i = text.len();
+        } else {
+            while i < text.len() && text[i] != b' ' {
+                i += 1;
+            }
+        }
+        Some((start, &text[start..i]))
+    };
+    [take_part(false), take_part(false), take_part(true)]
+}
+
 fn header_field(name: &str) -> Option<&'static str> {
     Some(match name.to_ascii_lowercase().as_str() {
         "host" => "http.host",
@@ -114,8 +136,15 @@ impl Dissector for Http {
                 continue;
             }
             if n == 0 {
-                let mut parts = s.splitn(3, ' ');
-                let (a, b, c) = (parts.next(), parts.next(), parts.next());
+                let [a, b, c] = split_start_line(text);
+                let a_str = a.map(|(_, bytes)| lossy(bytes));
+                let b_str = b.map(|(_, bytes)| lossy(bytes));
+                let c_str = c.map(|(_, bytes)| lossy(bytes));
+                let (a_off, a_len) = a.map_or((abs, 0), |(p, bytes)| (abs + p, bytes.len()));
+                let (b_off, b_len) =
+                    b.map_or((abs + text.len(), 0), |(p, bytes)| (abs + p, bytes.len()));
+                let (c_off, c_len) =
+                    c.map_or((abs + text.len(), 0), |(p, bytes)| (abs + p, bytes.len()));
                 let mut f = Field::new(
                     if response {
                         "http.response"
@@ -128,16 +157,12 @@ impl Dissector for Http {
                     raw.len(),
                 );
                 if response {
-                    let code = b.and_then(|b| b.parse::<u16>().ok());
-                    let a_len = a.map_or(0, str::len);
-                    let b_off = abs + a_len + usize::from(b.is_some());
-                    let b_len = b.map_or(0, str::len);
-                    let c_off = b_off + b_len + usize::from(c.is_some());
+                    let code = b_str.as_deref().and_then(|s| s.parse::<u16>().ok());
                     f.push(str_field(
                         "http.response.version",
                         "Response Version",
-                        a.map(str::to_owned),
-                        abs,
+                        a_str,
+                        a_off,
                         a_len,
                     ));
                     f.push(Field::opt(
@@ -150,40 +175,37 @@ impl Dissector for Http {
                     f.push(str_field(
                         "http.response.phrase",
                         "Response Phrase",
-                        Some(c.unwrap_or("").to_owned()),
+                        Some(c_str.unwrap_or_default()),
                         c_off,
-                        c.map_or(0, str::len),
+                        c_len,
                     ));
                     if code.is_none() {
                         f = f.malformed();
                     }
                 } else {
-                    let a_len = a.map_or(0, str::len);
-                    let b_off = abs + a_len + usize::from(b.is_some());
-                    let b_len = b.map_or(0, str::len);
-                    let c_off = b_off + b_len + usize::from(c.is_some());
+                    let valid_ver = c_str.as_deref().is_some_and(|v| v.starts_with("HTTP/"));
                     f.push(str_field(
                         "http.request.method",
                         "Request Method",
-                        a.map(str::to_owned),
-                        abs,
+                        a_str,
+                        a_off,
                         a_len,
                     ));
                     f.push(str_field(
                         "http.request.uri",
                         "Request URI",
-                        b.map(str::to_owned),
+                        b_str,
                         b_off,
                         b_len,
                     ));
                     f.push(str_field(
                         "http.request.version",
                         "Request Version",
-                        c.map(str::to_owned),
+                        c_str,
                         c_off,
-                        c.map_or(0, str::len),
+                        c_len,
                     ));
-                    if !c.is_some_and(|v| v.starts_with("HTTP/")) {
+                    if !valid_ver {
                         f = f.malformed();
                     }
                 }
@@ -242,5 +264,35 @@ impl Dissector for Http {
         }
         ctx.info = Some(info);
         DissectResult::last(l)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn start_line_offsets_handle_multiple_spaces() {
+        let req = b"GET   /demo  HTTP/1.1\r\nHost: example\r\n\r\n";
+        let mut ctx = Ctx::default();
+        let res = Http.dissect(&mut ctx, req, 100);
+        let method = res.layer.find("http.request.method");
+        let uri = res.layer.find("http.request.uri");
+        let ver = res.layer.find("http.request.version");
+        assert_eq!(method.map(|f| (f.offset, f.len)), Some((100, 3)));
+        assert_eq!(uri.map(|f| (f.offset, f.len)), Some((106, 5)));
+        assert_eq!(ver.map(|f| (f.offset, f.len)), Some((113, 8)));
+
+        let resp = b"HTTP/1.1  404   Not Found\r\n\r\n";
+        let mut ctx = Ctx::default();
+        let res = Http.dissect(&mut ctx, resp, 50);
+        let rver = res.layer.find("http.response.version");
+        let code = res.layer.find("http.response.code");
+        let phrase = res.layer.find("http.response.phrase");
+        assert_eq!(rver.map(|f| (f.offset, f.len)), Some((50, 8)));
+        assert_eq!(code.map(|f| (f.offset, f.len)), Some((60, 3)));
+        assert_eq!(code.map(|f| &f.value), Some(&V::U16(404)));
+        assert_eq!(phrase.map(|f| (f.offset, f.len)), Some((66, 9)));
+        assert_eq!(phrase.map(|f| &f.value), Some(&V::Str("Not Found".into())));
     }
 }
