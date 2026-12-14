@@ -38,6 +38,7 @@ pub enum Expr {
 const OR_BP: u8 = 1;
 const AND_BP: u8 = 2;
 const NOT_BP: u8 = 3;
+const MAX_DEPTH: usize = 256;
 
 /// Kaynağı AST'ye çevirir.
 ///
@@ -49,6 +50,7 @@ pub fn parse(src: &str) -> Result<Expr, FilterError> {
         tokens,
         pos: 0,
         end: src.len(),
+        depth: 0,
     };
     if p.tokens.is_empty() {
         return Err(FilterError::new(0..src.len(), "boş filtre"));
@@ -67,6 +69,7 @@ struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     end: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -85,6 +88,20 @@ impl Parser {
     }
 
     fn expr(&mut self, min_bp: u8) -> Result<Expr, FilterError> {
+        if self.depth >= MAX_DEPTH {
+            let span = self.peek().map_or(self.end..self.end, |t| t.span.clone());
+            return Err(FilterError::new(
+                span,
+                "filtre ifadesi çok derin (azami iç içe derinlik aşıldı)",
+            ));
+        }
+        self.depth += 1;
+        let res = self.expr_inner(min_bp);
+        self.depth -= 1;
+        res
+    }
+
+    fn expr_inner(&mut self, min_bp: u8) -> Result<Expr, FilterError> {
         let mut lhs = self.prefix()?;
         loop {
             let (bp, and) = match self.peek().map(|t| &t.tok) {
@@ -153,5 +170,31 @@ impl Parser {
                 "alan adı, '!' veya '(' bekleniyordu",
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_excessive_not_and_paren_nesting() {
+        let deep_not = format!("{}tcp", "!".repeat(10_000));
+        assert!(parse(&deep_not).is_err());
+
+        let deep_parens = format!("{}tcp{}", "(".repeat(10_000), ")".repeat(10_000));
+        assert!(parse(&deep_parens).is_err());
+
+        let unclosed_parens = "(".repeat(10_000);
+        assert!(parse(&unclosed_parens).is_err());
+    }
+
+    #[test]
+    fn allows_long_flat_chain_and_reasonable_nesting() {
+        let chain = format!("{}tcp", "tcp && ".repeat(500));
+        assert!(parse(&chain).is_ok());
+
+        let nested = format!("{}tcp{}", "(".repeat(64), ")".repeat(64));
+        assert!(parse(&nested).is_ok());
     }
 }
